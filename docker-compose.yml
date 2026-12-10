@@ -1,0 +1,79 @@
+# Entorno local de Rumbo.
+# Requiere los repos clonados lado a lado (ver rumbo-docs/07-entorno-local.md).
+#   Solo base de datos:  docker compose up -d postgres
+#   Todo el sistema:     docker compose --profile all up -d --build
+name: rumbo
+
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    ports: ["${POSTGRES_PORT:-5432}:5432"]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      retries: 10
+
+  api-core:
+    profiles: ["all"]
+    build: ../rumbo-api-core
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__Default: Host=postgres;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD};Search Path=core
+      JWT_SECRET: ${JWT_SECRET}
+      JWT_ISSUER: rumbo-api-core
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY}
+      NOTIFICATIONS_URL: http://notifications:3001
+      WEB_URL: http://localhost:3000
+    ports: ["5080:8080"]
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  recommender:
+    profiles: ["all"]
+    build: ../rumbo-recommender
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB}?currentSchema=recommender
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET}
+      JWT_ISSUER: rumbo-api-core
+      CORE_API_URL: http://api-core:8080
+      WEB_URL: http://localhost:3000
+    ports: ["8081:8081"]
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  notifications:
+    profiles: ["all"]
+    build: ../rumbo-notifications
+    environment:
+      PORT: 3001
+      JWT_SECRET: ${JWT_SECRET}
+      JWT_ISSUER: rumbo-api-core
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY}
+      CLOUDINARY_URL: ${CLOUDINARY_URL}
+      RESEND_API_KEY: ${RESEND_API_KEY}
+      MAIL_FROM: ${MAIL_FROM}
+      WEB_URL: http://localhost:3000
+    ports: ["3001:3001"]
+
+  web:
+    profiles: ["all"]
+    build:
+      context: ../rumbo-web
+      args:
+        NEXT_PUBLIC_API_URL: http://localhost:5080
+        NEXT_PUBLIC_RECOMMENDER_URL: http://localhost:8081
+        NEXT_PUBLIC_NOTIFICATIONS_URL: http://localhost:3001
+    ports: ["3000:3000"]
+    depends_on: [api-core, recommender, notifications]
+
+volumes:
+  pgdata:
