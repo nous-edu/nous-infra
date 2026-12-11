@@ -1,8 +1,8 @@
-# Entorno local de Rumbo.
-# Requiere los repos clonados lado a lado (ver rumbo-docs/08-entorno-local.md).
+# Entorno local de Nous.
+# Requiere los repos clonados lado a lado (ver nous-docs/08-entorno-local.md).
 #   Solo dependencias:   docker compose up -d postgres azurite
 #   Todo el sistema:     docker compose --profile all up -d --build
-name: rumbo
+name: nous
 
 services:
   postgres:
@@ -30,12 +30,12 @@ services:
 
   api-core:
     profiles: ["all"]
-    build: ../rumbo-api-core
+    build: ../nous-api-core
     environment:
       ASPNETCORE_ENVIRONMENT: Development
       ConnectionStrings__Default: Host=postgres;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD};Search Path=core
       JWT_SECRET: ${JWT_SECRET}
-      JWT_ISSUER: rumbo-api-core
+      JWT_ISSUER: nous-api-core
       INTERNAL_API_KEY: ${INTERNAL_API_KEY}
       NOTIFICATIONS_URL: http://notifications:3001
       WEB_URL: http://localhost:3000
@@ -45,13 +45,13 @@ services:
 
   recommender:
     profiles: ["all"]
-    build: ../rumbo-recommender
+    build: ../nous-recommender
     environment:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB}?currentSchema=recommender
       SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER}
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD}
       JWT_SECRET: ${JWT_SECRET}
-      JWT_ISSUER: rumbo-api-core
+      JWT_ISSUER: nous-api-core
       CORE_API_URL: http://api-core:8080
       WEB_URL: http://localhost:3000
     ports: ["8081:8081"]
@@ -60,11 +60,11 @@ services:
 
   notifications:
     profiles: ["all"]
-    build: ../rumbo-notifications
+    build: ../nous-notifications
     environment:
       PORT: 3001
       JWT_SECRET: ${JWT_SECRET}
-      JWT_ISSUER: rumbo-api-core
+      JWT_ISSUER: nous-api-core
       INTERNAL_API_KEY: ${INTERNAL_API_KEY}
       AZURE_STORAGE_CONNECTION_STRING: "DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;BlobEndpoint=http://azurite:10000/devstoreaccount1;"
       AZURE_STORAGE_CONTAINER: images-local
@@ -77,7 +77,7 @@ services:
   web:
     profiles: ["all"]
     build:
-      context: ../rumbo-web
+      context: ../nous-web
       args:
         NEXT_PUBLIC_API_URL: http://localhost:5080
         NEXT_PUBLIC_RECOMMENDER_URL: http://localhost:8081

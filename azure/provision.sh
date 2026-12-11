@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Crea toda la infraestructura de Rumbo en Azure y conecta los repos de GitHub para el despliegue.
+# Crea toda la infraestructura de Nous en Azure y conecta los repos de GitHub para el despliegue.
 # Idempotente en lo posible: los "create" de Azure CLI no fallan si el recurso ya existe con la misma config.
-# Documentación: rumbo-docs/09-despliegue.md
+# Documentación: nous-docs/09-despliegue.md
 set -euo pipefail
 cd "$(dirname "$0")"
 [[ -f provision.env ]] || { echo "Falta provision.env (copia provision.env.example)"; exit 1; }
@@ -13,21 +13,21 @@ log() { printf '\n\033[1;34m==> %s\033[0m\n' "$*"; }
 az account show >/dev/null || { echo "Ejecuta: az login"; exit 1; }
 gh auth status >/dev/null 2>&1 || { echo "Ejecuta: gh auth login"; exit 1; }
 
-RG="rg-rumbo"
-PLAN_STG="asp-rumbo-stg"; PLAN_PROD="asp-rumbo-prod"
-PG="psql-rumbo-$SUFFIX"
-ST="strumbo$SUFFIX"
-APPI="appi-rumbo"
+RG="rg-nous"
+PLAN_STG="asp-nous-stg"; PLAN_PROD="asp-nous-prod"
+PG="psql-nous-$SUFFIX"
+ST="stnous$SUFFIX"
+APPI="appi-nous"
 rand() { openssl rand -base64 64 | tr -d '\n/+=' | cut -c1-64; }
 
 # Servicios: nombre corto | repo | runtime
 SERVICES=(
-  "api|rumbo-api-core|$RUNTIME_DOTNET"
-  "recommender|rumbo-recommender|$RUNTIME_JAVA"
-  "notifications|rumbo-notifications|$RUNTIME_NODE"
-  "web|rumbo-web|$RUNTIME_NODE"
+  "api|nous-api-core|$RUNTIME_DOTNET"
+  "recommender|nous-recommender|$RUNTIME_JAVA"
+  "notifications|nous-notifications|$RUNTIME_NODE"
+  "web|nous-web|$RUNTIME_NODE"
 )
-app_name() { echo "app-rumbo-$1-$2-$SUFFIX"; }          # $1=servicio $2=stg|prod
+app_name() { echo "app-nous-$1-$2-$SUFFIX"; }          # $1=servicio $2=stg|prod
 url() { echo "https://$(app_name "$1" "$2").azurewebsites.net"; }
 
 log "Grupo de recursos y planes"
@@ -42,7 +42,7 @@ if ! az postgres flexible-server show -g "$RG" -n "$PG" -o none 2>/dev/null; the
     --admin-user "$PG_ADMIN_USER" --admin-password "$PG_ADMIN_PASSWORD" \
     --public-access 0.0.0.0 --yes -o none
 fi
-for db in rumbo_stg rumbo_prod; do
+for db in nous_stg nous_prod; do
   az postgres flexible-server db create -g "$RG" -s "$PG" -d "$db" -o none
 done
 PG_HOST="$PG.postgres.database.azure.com"
@@ -63,7 +63,7 @@ APPI_CONN=$(az monitor app-insights component show -g "$RG" -a "$APPI" --query c
 for env in stg prod; do
   log "Web Apps de $env"
   plan=$([[ $env == stg ]] && echo "$PLAN_STG" || echo "$PLAN_PROD")
-  db=$([[ $env == stg ]] && echo rumbo_stg || echo rumbo_prod)
+  db=$([[ $env == stg ]] && echo nous_stg || echo nous_prod)
   container=$([[ $env == stg ]] && echo images-stg || echo images-prod)
   JWT_SECRET=$(rand); INTERNAL_API_KEY=$(rand)
 
@@ -77,7 +77,7 @@ for env in stg prod; do
       --set properties.allow=true -o none
   done
 
-  common=(JWT_ISSUER=rumbo-api-core "WEB_URL=$(url web $env)" "APPLICATIONINSIGHTS_CONNECTION_STRING=$APPI_CONN")
+  common=(JWT_ISSUER=nous-api-core "WEB_URL=$(url web $env)" "APPLICATIONINSIGHTS_CONNECTION_STRING=$APPI_CONN")
 
   az webapp config appsettings set -g "$RG" -n "$(app_name api $env)" -o none --settings "${common[@]}" \
     "JWT_SECRET=$JWT_SECRET" "INTERNAL_API_KEY=$INTERNAL_API_KEY" \
@@ -109,14 +109,14 @@ for env in stg prod; do
       | gh secret set "AZURE_PUBLISH_PROFILE_$suffix" -R "$ORG/$repo"
     gh variable set "AZURE_APP_NAME_$suffix" -R "$ORG/$repo" --body "$name"
   done
-  gh variable set "NEXT_PUBLIC_API_URL_$suffix"           -R "$ORG/rumbo-web" --body "$(url api $env)"
-  gh variable set "NEXT_PUBLIC_RECOMMENDER_URL_$suffix"   -R "$ORG/rumbo-web" --body "$(url recommender $env)"
-  gh variable set "NEXT_PUBLIC_NOTIFICATIONS_URL_$suffix" -R "$ORG/rumbo-web" --body "$(url notifications $env)"
+  gh variable set "NEXT_PUBLIC_API_URL_$suffix"           -R "$ORG/nous-web" --body "$(url api $env)"
+  gh variable set "NEXT_PUBLIC_RECOMMENDER_URL_$suffix"   -R "$ORG/nous-web" --body "$(url recommender $env)"
+  gh variable set "NEXT_PUBLIC_NOTIFICATIONS_URL_$suffix" -R "$ORG/nous-web" --body "$(url notifications $env)"
 done
 
 log "Listo. URLs:"
 for env in stg prod; do for s in "${SERVICES[@]}"; do IFS='|' read -r svc _ _ <<< "$s"; echo "  $env  $svc  $(url "$svc" "$env")"; done; done
 echo
-echo "Anota estas URLs en rumbo-docs/09-despliegue.md (sección 8)."
+echo "Anota estas URLs en nous-docs/09-despliegue.md (sección 8)."
 echo "Para conectarte a PostgreSQL desde tu PC:"
 echo "  az postgres flexible-server firewall-rule create -g $RG -n $PG -r mi-ip --start-ip-address <TU_IP> --end-ip-address <TU_IP>"

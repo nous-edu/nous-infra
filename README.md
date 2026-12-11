@@ -1,9 +1,9 @@
-# rumbo-infra
+# nous-infra
 
-Entorno local con Docker Compose y creación de la infraestructura en **Azure** del proyecto **Rumbo**.
+Entorno local con Docker Compose y creación de la infraestructura en **Azure** del proyecto **Nous**.
 
-- Guía completa: [rumbo-docs/08-entorno-local.md](https://github.com/rumbo-edu/rumbo-docs/blob/develop/08-entorno-local.md)
-- Despliegue: [rumbo-docs/09-despliegue.md](https://github.com/rumbo-edu/rumbo-docs/blob/develop/09-despliegue.md)
+- Guía completa: [nous-docs/08-entorno-local.md](https://github.com/rumbo-edu/nous-docs/blob/develop/08-entorno-local.md)
+- Despliegue: [nous-docs/09-despliegue.md](https://github.com/rumbo-edu/nous-docs/blob/develop/09-despliegue.md)
 
 ```bash
 cp .env.example .env
@@ -26,6 +26,6 @@ az login && gh auth login
 cd azure && cp provision.env.example provision.env   # completar
 ./provision.sh
 ```
-Detalle: [09-despliegue.md](https://github.com/rumbo-edu/rumbo-docs/blob/develop/09-despliegue.md).
+Detalle: [09-despliegue.md](https://github.com/rumbo-edu/nous-docs/blob/develop/09-despliegue.md).
 
 **Responsable:** CS-1 (maintainers)
