@@ -28,4 +28,4 @@ cd azure && cp provision.env.example provision.env   # completar
 ```
 Detalle: [09-despliegue.md](https://github.com/rumbo-edu/nous-docs/blob/develop/09-despliegue.md).
 
-**Responsable:** CS-1 (maintainers)
+**Responsable:** @leonardo-200224 (LP, maintainers)
