@@ -1,6 +1,6 @@
 # Entorno local de Rumbo.
-# Requiere los repos clonados lado a lado (ver rumbo-docs/07-entorno-local.md).
-#   Solo base de datos:  docker compose up -d postgres
+# Requiere los repos clonados lado a lado (ver rumbo-docs/08-entorno-local.md).
+#   Solo dependencias:   docker compose up -d postgres azurite
 #   Todo el sistema:     docker compose --profile all up -d --build
 name: rumbo
 
@@ -19,6 +19,14 @@ services:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
       interval: 5s
       retries: 10
+
+  azurite:
+    # Emulador local de Azure Blob Storage (las imágenes que en Azure van a Blob Storage)
+    image: mcr.microsoft.com/azure-storage/azurite
+    command: azurite-blob --blobHost 0.0.0.0 --loose
+    ports: ["10000:10000"]
+    volumes:
+      - azurite:/data
 
   api-core:
     profiles: ["all"]
@@ -58,11 +66,13 @@ services:
       JWT_SECRET: ${JWT_SECRET}
       JWT_ISSUER: rumbo-api-core
       INTERNAL_API_KEY: ${INTERNAL_API_KEY}
-      CLOUDINARY_URL: ${CLOUDINARY_URL}
+      AZURE_STORAGE_CONNECTION_STRING: "DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;BlobEndpoint=http://azurite:10000/devstoreaccount1;"
+      AZURE_STORAGE_CONTAINER: images-local
       RESEND_API_KEY: ${RESEND_API_KEY}
       MAIL_FROM: ${MAIL_FROM}
       WEB_URL: http://localhost:3000
     ports: ["3001:3001"]
+    depends_on: [azurite]
 
   web:
     profiles: ["all"]
@@ -77,3 +87,4 @@ services:
 
 volumes:
   pgdata:
+  azurite:
