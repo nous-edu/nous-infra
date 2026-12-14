@@ -6,6 +6,18 @@ Entorno local con Docker Compose y creación de la infraestructura en **Azure** 
 - Despliegue: [nous-docs/09-despliegue.md](https://github.com/nous-edu/nous-docs/blob/develop/09-despliegue.md)
 
 ```bash
+make            # lista de atajos
+make clonar     # clona los repos que falten al lado de nous-infra
+make up         # crea .env si falta y levanta PostgreSQL + Azurite (lo normal mientras programas)
+make todo       # todo el sistema (los 4 servicios)
+make psql       # consola SQL de la base local
+make down       # detener sin borrar datos
+make reset      # borrar la base local (pide confirmación)
+```
+
+Sin `make` (por ejemplo en Windows sin Git Bash), los comandos equivalentes son:
+
+```bash
 cp .env.example .env
 docker compose up -d postgres azurite         # solo dependencias (PostgreSQL + emulador de Blob)
 docker compose --profile all up -d --build    # todo el sistema
@@ -14,6 +26,7 @@ docker compose down                           # detener (agrega -v para borrar l
 
 | Archivo | Qué es |
 |---------|--------|
+| `Makefile` | Atajos (`make help`) |
 | `docker-compose.yml` | PostgreSQL + los 4 servicios |
 | `.env.example` | Variables necesarias (copiar a `.env`) |
 | `db/init/` | Scripts que corren al crear la base (esquemas por servicio) |
