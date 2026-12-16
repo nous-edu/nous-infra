@@ -11,6 +11,7 @@ source provision.env
 
 log() { printf '\n\033[1;34m==> %s\033[0m\n' "$*"; }
 az account show >/dev/null || { echo "Ejecuta: az login"; exit 1; }
+command -v psql >/dev/null || { echo "Instala el cliente de PostgreSQL (psql)"; exit 1; }
 gh auth status >/dev/null 2>&1 || { echo "Ejecuta: gh auth login"; exit 1; }
 
 RG="rg-nous"
@@ -47,6 +48,32 @@ for db in nous_stg nous_prod; do
 done
 PG_HOST="$PG.postgres.database.azure.com"
 
+# Cada servicio se conecta con su propio usuario, dueño solo de su esquema (no con el administrador).
+# Para ejecutar el SQL se abre temporalmente el firewall a la IP de quien corre el script.
+MY_IP=$(curl -fsS https://api.ipify.org)
+az postgres flexible-server firewall-rule create -g "$RG" -n "$PG" -r provision-tmp \
+  --start-ip-address "$MY_IP" --end-ip-address "$MY_IP" -o none
+trap 'az postgres flexible-server firewall-rule delete -g "$RG" -n "$PG" -r provision-tmp --yes -o none' EXIT
+
+# Crea (o actualiza la clave de) un usuario dueño de un esquema. $1=base $2=usuario $3=esquema $4=clave
+pg_service_user() {
+  PGPASSWORD="$PG_ADMIN_PASSWORD" psql -q -v ON_ERROR_STOP=1 \
+    "host=$PG_HOST port=5432 dbname=$1 user=$PG_ADMIN_USER sslmode=require" <<SQL
+DO \$\$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '$2') THEN
+    CREATE ROLE $2 LOGIN;
+  END IF;
+END \$\$;
+ALTER ROLE $2 WITH LOGIN PASSWORD '$4';
+GRANT $2 TO $PG_ADMIN_USER;
+REVOKE ALL ON DATABASE $1 FROM PUBLIC;
+GRANT CONNECT, TEMPORARY ON DATABASE $1 TO $2;
+CREATE SCHEMA IF NOT EXISTS $3 AUTHORIZATION $2;
+ALTER SCHEMA $3 OWNER TO $2;
+ALTER ROLE $2 IN DATABASE $1 SET search_path = $3;
+SQL
+}
+
 log "Storage Account para imágenes"
 az storage account create -g "$RG" -n "$ST" -l "$LOCATION" --sku Standard_LRS \
   --kind StorageV2 --allow-blob-public-access true -o none
@@ -67,6 +94,12 @@ for env in stg prod; do
   container=$([[ $env == stg ]] && echo images-stg || echo images-prod)
   JWT_SECRET=$(rand); INTERNAL_API_KEY=$(rand)
 
+  log "Usuarios de base de datos de $env"
+  CORE_DB_USER="nous_core_$env"; CORE_DB_PASSWORD=$(rand)
+  REC_DB_USER="nous_recommender_$env"; REC_DB_PASSWORD=$(rand)
+  pg_service_user "$db" "$CORE_DB_USER" core "$CORE_DB_PASSWORD"
+  pg_service_user "$db" "$REC_DB_USER" recommender "$REC_DB_PASSWORD"
+
   for s in "${SERVICES[@]}"; do
     IFS='|' read -r svc repo runtime <<< "$s"
     name=$(app_name "$svc" "$env")
@@ -83,12 +116,12 @@ for env in stg prod; do
     "JWT_SECRET=$JWT_SECRET" "INTERNAL_API_KEY=$INTERNAL_API_KEY" \
     "NOTIFICATIONS_URL=$(url notifications $env)" \
     "ASPNETCORE_ENVIRONMENT=$([[ $env == stg ]] && echo Staging || echo Production)" \
-    "ConnectionStrings__Default=Host=$PG_HOST;Database=$db;Username=$PG_ADMIN_USER;Password=$PG_ADMIN_PASSWORD;Ssl Mode=Require;Search Path=core"
+    "ConnectionStrings__Default=Host=$PG_HOST;Database=$db;Username=$CORE_DB_USER;Password=$CORE_DB_PASSWORD;Ssl Mode=Require;Search Path=core"
 
   az webapp config appsettings set -g "$RG" -n "$(app_name recommender $env)" -o none --settings "${common[@]}" \
     "JWT_SECRET=$JWT_SECRET" "CORE_API_URL=$(url api $env)" SERVER_PORT=80 \
     "SPRING_DATASOURCE_URL=jdbc:postgresql://$PG_HOST:5432/$db?sslmode=require&currentSchema=recommender" \
-    "SPRING_DATASOURCE_USERNAME=$PG_ADMIN_USER" "SPRING_DATASOURCE_PASSWORD=$PG_ADMIN_PASSWORD"
+    "SPRING_DATASOURCE_USERNAME=$REC_DB_USER" "SPRING_DATASOURCE_PASSWORD=$REC_DB_PASSWORD"
 
   az webapp config appsettings set -g "$RG" -n "$(app_name notifications $env)" -o none --settings "${common[@]}" \
     "JWT_SECRET=$JWT_SECRET" "INTERNAL_API_KEY=$INTERNAL_API_KEY" \
